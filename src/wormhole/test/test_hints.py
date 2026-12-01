@@ -159,6 +159,10 @@ def test_parse_hint_argv():
         "2001:0db8:85a3::8a2e:0370:7334", 1234, 2.6)
     assert stderr == ""
 
+    h, stderr = p("tcp:[::ffff:192.0.2.1]:1234")
+    assert h == DirectTCPV1Hint("::ffff:192.0.2.1", 1234, 0.0)
+    assert stderr == ""
+
     h, stderr = p("tcp:[abc::xyz]:1234")
     assert h is None
     assert stderr == "invalid IPv6 address in TCP hint 'tcp:[abc::xyz]:1234'\n"
