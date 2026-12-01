@@ -77,3 +77,12 @@ def test_comment_with_spaces():
     assert kind == "ssh-ed25519"
     assert keyid == "comment with spaces"
     assert pubkey == pubkey_data
+
+def test_hint_is_key_file(tmp_path):
+    pubkey_data = "ssh-ed25519 AAAAkeystuff email@host\n"
+    key_file = tmp_path / "id_ed25519.pub"
+    key_file.write_text(pubkey_data)
+    kind, keyid, pubkey = cmd_ssh.find_public_key(hint=str(key_file))
+    assert kind == "ssh-ed25519"
+    assert keyid == "email@host"
+    assert pubkey == pubkey_data
