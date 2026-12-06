@@ -114,7 +114,7 @@ class Inbound:
     # through the subchannel
 
     # The subchannel is an IProducer, and application protocols can always
-    # thell them to pauseProducing if we're delivering inbound data too
+    # tell them to pauseProducing if we're delivering inbound data too
     # quickly. They don't need to register anything.
 
     def subchannel_pauseProducing(self, sc):
