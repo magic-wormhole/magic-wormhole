@@ -190,13 +190,10 @@ a third-party package (published by the “snapcrafters” group):
 Windows
 ~~~~~~~
 
+.. warning::
 
-Chocolatey
-^^^^^^^^^^
-
-::
-
-   $ choco install magic-wormhole
+   Malware was detected on at least one release from "aquacash" who had been providing windows builds.
+   DO NOT INSTALL any third-party builds on any platform until we can confirm what is going on.
 
 Install from Source
 ~~~~~~~~~~~~~~~~~~~
