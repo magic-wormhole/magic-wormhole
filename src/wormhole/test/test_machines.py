@@ -1,7 +1,10 @@
 import json
+import sys
 
 from nacl.secret import SecretBox
+from OpenSSL.crypto import X509StoreContext
 from spake2 import SPAKE2_Symmetric
+from twisted.internet import ssl
 from zope.interface import directlyProvides, implementer
 
 from unittest import mock
@@ -1663,8 +1666,9 @@ def test_websocket_lost():
         ("a.lost", ),
     ]
 
-def test_endpoints():
+def test_endpoints(monkeypatch):
     # parse different URLs and check the tls status of each
+    monkeypatch.setattr(sys, "platform", "linux")
     reactor = object()
     journal = ImmediateJournal()
     tor_manager = None
@@ -1726,6 +1730,86 @@ def test_endpoints():
     ep = rc._make_endpoint("wss://host/v1")
     assert tor_manager.mock_calls == \
                      [mock.call.stream_via("host", 443, tls=True)]
+
+
+@pytest.fixture()
+def fake_windows(monkeypatch):
+    """
+    Pretend to run on Windows, with neither SSL_CERT_FILE nor SSL_CERT_DIR set.
+    """
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    monkeypatch.delenv("SSL_CERT_DIR", raising=False)
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_trust_root_off_windows(monkeypatch, platform):
+    # elsewhere, Twisted's default (platformTrust) is left alone
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    monkeypatch.delenv("SSL_CERT_DIR", raising=False)
+    assert _rendezvous._windows_trust_root() is None
+
+
+@pytest.mark.parametrize("name", ["SSL_CERT_FILE", "SSL_CERT_DIR"])
+def test_trust_root_windows_env_override(fake_windows, monkeypatch, name):
+    # the user pointed OpenSSL at their own CA certificates, so use those
+    monkeypatch.setenv(name, "/some/ca/path")
+    assert _rendezvous._windows_trust_root() is None
+
+
+def test_trust_root_windows_certifi(fake_windows):
+    # otherwise Windows trusts the CA certificates in certifi's bundle
+    import certifi
+    trust_root = _rendezvous._windows_trust_root()
+    assert _rendezvous._windows_trust_root() is trust_root  # parsed once
+
+    # the bundle's last root verifies, so the whole bundle was loaded
+    begin = b"-----BEGIN CERTIFICATE-----"
+    with open(certifi.where(), "rb") as f:
+        last = ssl.Certificate.loadPEM(begin + f.read().split(begin)[-1])
+    # keep the context alive: its cert store doesn't hold a reference to it
+    context = ssl.CertificateOptions(trustRoot=trust_root).getContext()
+    store = context.get_cert_store()
+    X509StoreContext(store, last.original).verify_certificate()
+
+
+def test_endpoints_windows(fake_windows):
+    # on Windows, wss:// relay connections use certifi's trust root
+    reactor = object()
+    trust_root = _rendezvous._windows_trust_root()
+    options = object()
+    new_ep = object()
+    tls_ep = object()
+    rc = _rendezvous.RendezvousConnector(
+        "ws://host:4000/v1", "appid", "side", reactor, ImmediateJournal(),
+        None, timing.DebugTiming(), ("python", __version__), lambda **kw: None)
+    with (
+        mock.patch("twisted.internet.ssl.optionsForClientTLS",
+                   return_value=options) as oft,
+        mock.patch("twisted.internet.endpoints.HostnameEndpoint",
+                   return_value=new_ep) as he,
+        mock.patch("twisted.internet.endpoints.wrapClientTLS",
+                   return_value=tls_ep) as wct,
+    ):
+        ep = rc._make_endpoint("wss://host/v1")
+    assert oft.mock_calls == [mock.call("host", trustRoot=trust_root)]
+    assert he.mock_calls == [mock.call(reactor, "host", 443)]
+    assert wct.mock_calls == [mock.call(options, new_ep)]
+    assert ep is tls_ep
+
+    tor_manager = mock.Mock()
+    directlyProvides(tor_manager, ITorManager)
+    rc = _rendezvous.RendezvousConnector(
+        "ws://host:4000/v1", "appid", "side", reactor, ImmediateJournal(),
+        tor_manager, timing.DebugTiming(), ("python", __version__),
+        lambda **kw: None)
+    tor_manager.mock_calls[:] = []
+    with mock.patch("twisted.internet.ssl.optionsForClientTLS",
+                    return_value=options):
+        rc._make_endpoint("wss://host/v1")
+    assert tor_manager.mock_calls == \
+                     [mock.call.stream_via("host", 443, tls=options)]
 
 
 # TODO
