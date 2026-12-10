@@ -190,10 +190,23 @@ a third-party package (published by the “snapcrafters” group):
 Windows
 ~~~~~~~
 
-.. warning::
+The binaries for Windows are provided by this project:
+https://github.com/aquacash5/magic-wormhole-exe
 
-   Malware was detected on at least one release from "aquacash" who had been providing windows builds.
-   DO NOT INSTALL any third-party builds on any platform until we can confirm what is going on.
+
+Winget
+^^^^^^
+
+::
+
+   $ winget install -e --id magic-wormhole.magic-wormhole
+
+Chocolatey
+^^^^^^^^^^
+
+::
+
+   $ choco install magic-wormhole
 
 Install from Source
 ~~~~~~~~~~~~~~~~~~~
