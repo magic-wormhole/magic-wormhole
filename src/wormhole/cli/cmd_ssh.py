@@ -99,11 +99,20 @@ def invite(cfg, reactor=reactor):
         except OSError:
             print(f"No write permission on '{auth_key_path}'")
             return
-    try:
-        os.listdir(ssh_path)
-    except OSError:
-        print(f"Can't read '{ssh_path}'")
-        return
+    if exists(ssh_path):
+        try:
+            os.listdir(ssh_path)
+        except OSError:
+            print(f"Can't read '{ssh_path}'")
+            return
+    else:
+        # we create it below, once the key has arrived, so make sure
+        # that can work before allocating a code
+        ssh_parent = os.path.dirname(os.path.normpath(ssh_path))
+        if not (os.path.isdir(ssh_parent) and
+                os.access(ssh_parent, os.W_OK)):
+            print(f"Can't create '{ssh_path}'")
+            return
 
     pubkey = yield xfer_util.receive(
         reactor,
