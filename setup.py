@@ -65,7 +65,7 @@ setup(name="magic-wormhole",
           "qrcode >= 8.0",
       ],
       extras_require={
-          ':sys_platform=="win32"': ["pywin32"],
+          ':sys_platform=="win32"': ["pywin32", "certifi"],
           "dev": [
               "tox",
               "pyflakes",
@@ -74,6 +74,7 @@ setup(name="magic-wormhole",
               "pytest",
               "pytest_twisted",
               "hypothesis",
+              "certifi", # for the Windows TLS trust-root tests
           ],
           "dilate": ["noiseprotocol"],
           "build": ["twine", "dulwich", "readme_renderer", "pysequoia", "wheel"],

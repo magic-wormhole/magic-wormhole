@@ -1,10 +1,12 @@
 import os
+import sys
+from functools import cache
 from urllib.parse import urlparse
 from attr import attrs, attrib
 from attr.validators import instance_of, optional
 from zope.interface import implementer
 from twisted.python import log
-from twisted.internet import defer, endpoints, task
+from twisted.internet import defer, endpoints, ssl, task
 from twisted.application import internet
 from autobahn.twisted import websocket
 from . import _interfaces, errors
@@ -57,6 +59,45 @@ class WSFactory(websocket.WebSocketClientFactory):
         proto._RC = self._RC
         # proto.wormhole_open = False
         return proto
+
+
+def _windows_trust_root():
+    """
+    Return the CA trust root for TLS connections to the relay, or None to
+    keep Twisted's default (platformTrust).
+
+    On Windows, platformTrust() finds no CA certificates, so every TLS
+    connection fails with "certificate verify failed". There we trust
+    certifi's bundle instead, unless SSL_CERT_FILE or SSL_CERT_DIR points
+    OpenSSL somewhere else. This can go once Twisted's platformTrust()
+    handles Windows: https://github.com/twisted/twisted/issues/6371 and
+    https://github.com/twisted/twisted/issues/9209
+    """
+    if sys.platform != "win32":
+        return None
+    if os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR"):
+        return None
+    return _certifi_trust_root()
+
+
+@cache
+def _certifi_trust_root():
+    """
+    Build a trust root from certifi's CA bundle, parsed once so reconnects
+    don't re-read it.
+    """
+    import certifi  # only a dependency on Windows
+    with open(certifi.where(), "rb") as f:
+        bundle = f.read()
+    # Certificate.loadPEM() reads a single certificate, so split the bundle.
+    # It parses with OpenSSL, which (unlike cryptography's loader) doesn't
+    # warn about the few roots in the bundle with non-positive serial numbers.
+    end = b"-----END CERTIFICATE-----"
+    return ssl.trustRootFromCertificates([
+        ssl.Certificate.loadPEM(pem + end)
+        for pem in bundle.split(end)
+        if b"-----BEGIN CERTIFICATE-----" in pem
+    ])
 
 
 @attrs
@@ -119,6 +160,18 @@ class RendezvousConnector:
         p = urlparse(url)
         tls = (p.scheme == "wss")
         port = p.port or (443 if tls else 80)
+        trust_root = _windows_trust_root() if tls else None
+        if trust_root is not None:
+            tls_options = ssl.optionsForClientTLS(
+                p.hostname,
+                trustRoot=trust_root,
+            )
+            if self._tor:
+                return self._tor.stream_via(p.hostname, port, tls=tls_options)
+            return endpoints.wrapClientTLS(
+                tls_options,
+                endpoints.HostnameEndpoint(self._reactor, p.hostname, port),
+            )
         if self._tor:
             return self._tor.stream_via(p.hostname, port, tls=tls)
         if tls:
