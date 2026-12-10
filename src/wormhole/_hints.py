@@ -123,7 +123,7 @@ def parse_tcp_v1_hint(hint):  # hint_struct -> hint_obj
         log.msg(f"invalid port in hint: {hint!r}")
         return None
     priority = hint.get("priority", 0.0)
-    if not isinstance(priority, float):
+    if isinstance(priority, bool) or not isinstance(priority, (int, float)):
         log.msg(f"invalid priority in hint {priority!r}")
         return None
     if hint_type == "direct-tcp-v1":
