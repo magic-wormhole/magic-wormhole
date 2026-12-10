@@ -92,6 +92,12 @@ def test_parse_tcp_v1_hint():
         "port": 1234,
         "priority": "not a number",
     }) is None  # invalid priority
+    assert p({
+        "type": "tor-tcp-v1",
+        "hostname": "foo",
+        "port": 1234,
+        "priority": False,
+    }) is None  # invalid priority
 
 def test_parse_hint():
     p = parse_hint
@@ -216,8 +222,8 @@ def test_encode_hint():
     assert "unknown hint type" in str(f.value)
     assert "not a Hint" in str(f.value)
 
-@given(st.text(), st.integers(), st.floats())
-def test_hint_encode_roundtrip(hostname: str, port: int, priority: float):
+@given(st.text(), st.integers(), st.floats() | st.integers())
+def test_hint_encode_roundtrip(hostname: str, port: int, priority: float | int):
     tcp_hint = DirectTCPV1Hint(hostname, port, priority)
     tor_hint = TorTCPV1Hint(hostname, port, priority)
     relay_hint = RelayV1Hint([tcp_hint, tor_hint])
