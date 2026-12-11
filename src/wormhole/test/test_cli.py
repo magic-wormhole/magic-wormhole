@@ -189,6 +189,33 @@ def test_directory_addslash_simple(tmpdir_factory):
     return _do_test_directory(tmpdir_factory.mktemp("addslash"), addslash=True)
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="host OS does not support FIFOs")
+@pytest.mark.parametrize("ignore_unsendable_files", [False, True])
+def test_directory_with_fifo(tmp_path, ignore_unsendable_files):
+    """A FIFO in a directory is rejected or skipped, never archived."""
+    directory = tmp_path / "dirname"
+    directory.mkdir()
+    (directory / "regular.txt").write_bytes(b"regular file")
+    os.mkfifo(directory / "pipe")
+
+    cfg = create_config()
+    cfg.what = directory.name
+    cfg.cwd = tmp_path
+    cfg.ignore_unsendable_files = ignore_unsendable_files
+
+    if not ignore_unsendable_files:
+        with pytest.raises(UnsendableFileError, match=r"pipe:"):
+            build_offer(cfg)
+        return
+
+    offer, archive = build_offer(cfg)
+    assert "pipe: not a regular file or directory (ignoring error)" in cfg.stderr.getvalue()
+    assert offer["directory"]["numfiles"] == 1
+    with zipfile.ZipFile(io.BytesIO(b"".join(archive))) as zf:
+        assert zf.namelist() == ["regular.txt"]
+        assert zf.read("regular.txt") == b"regular file"
+
+
 def test_unknown(request, tmpdir_factory):
     cfg = create_config()
     cfg.what = filename = "unknown"
