@@ -386,6 +386,9 @@ class Sender:
                 try:
                     if not os.access(filepath, os.R_OK):
                         raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), filepath)
+                    mode = os.stat(filepath).st_mode
+                    if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                        raise OSError(errno.EINVAL, "not a regular file or directory", filepath)
                     zs.add_path(
                         filepath,
                         arcname=os.path.relpath(filepath, what),
