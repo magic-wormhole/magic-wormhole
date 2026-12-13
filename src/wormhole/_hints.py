@@ -110,6 +110,11 @@ def endpoint_from_hint_obj(hint, tor, reactor):
 
 
 def parse_tcp_v1_hint(hint):  # hint_struct -> hint_obj
+    if not isinstance(hint, dict):
+        # hints come from the other side of the wormhole, so the entries of a
+        # relay-v1 list may be anything the peer sent
+        log.msg(f"invalid hint: {hint!r}")
+        return None
     hint_type = hint.get("type", "")
     if hint_type not in ["direct-tcp-v1", "tor-tcp-v1"]:
         log.msg(f"unknown hint type: {hint!r}")
@@ -133,12 +138,23 @@ def parse_tcp_v1_hint(hint):  # hint_struct -> hint_obj
 
 
 def parse_hint(hint_struct):
+    if not isinstance(hint_struct, dict):
+        log.msg(f"invalid hint: {hint_struct!r}")
+        return None
     hint_type = hint_struct.get("type", "")
     if hint_type == "relay-v1":
         # the struct can include multiple ways to reach the same relay
-        rhints = filter(lambda h: h,  # drop None (unrecognized)
-                        [parse_tcp_v1_hint(rh) for rh in hint_struct["hints"]])
-        return RelayV1Hint(list(rhints))
+        relay_hints = hint_struct.get("hints")
+        if not isinstance(relay_hints, (list, tuple)):
+            log.msg(f"invalid relay-v1 hint: {hint_struct!r}")
+            return None
+        rhints = [h for h in map(parse_tcp_v1_hint, relay_hints) if h]
+        if not rhints:
+            # same as transit.py: a relay with no usable entry is no hint at
+            # all, and connecting to it would schedule nothing
+            log.msg(f"relay-v1 hint has no usable entries: {hint_struct!r}")
+            return None
+        return RelayV1Hint(rhints)
     return parse_tcp_v1_hint(hint_struct)
 
 
