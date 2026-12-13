@@ -462,7 +462,7 @@ class Manager:
         # de-JSONed.
 
         message = bytes_to_dict(plaintext)
-        type = message["type"]
+        type = message.get("type")
         if type == "please":
             self.rx_PLEASE(message)
         elif type == "connection-hints":
@@ -822,7 +822,7 @@ class Manager:
     @m.output()
     def use_hints(self, hint_message):
         hint_objs = filter(lambda h: h,  # ignore None, unrecognizable
-                           [parse_hint(hs) for hs in hint_message["hints"]])
+                           [parse_hint(hs) for hs in hint_message.get("hints", [])])
         hint_objs = list(hint_objs)
         self._connector.got_hints(hint_objs)
 
