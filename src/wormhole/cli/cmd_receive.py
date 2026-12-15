@@ -1,5 +1,7 @@
+import errno
 import hashlib
 import os
+import shutil
 import sys
 import tempfile
 import zipfile
@@ -61,6 +63,7 @@ class Receiver:
         self._slow_key_timer = None
         self._VERIFY_TIMER = VERIFY_TIMER
         self._slow_verification_timer = None
+        self._overwrite_allowed = False
 
     def _msg(self, *args, **kwargs):
         print(*args, file=self.args.stderr, **kwargs)
@@ -348,8 +351,15 @@ class Receiver:
                   (naturalsize(self.xfersize),
                    repr(os.path.basename(self.abs_destname))))
         self._ask_permission()
-        tmp_destname = self.abs_destname + ".tmp"
-        return open(tmp_destname, "wb")
+        dest_dir = os.path.dirname(self.abs_destname)
+        prefix = os.path.basename(self.abs_destname) + "."
+        return tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=dest_dir,
+            prefix=prefix,
+            suffix=".tmp",
+            delete=False,
+        )
 
     def _handle_directory(self, them_d):
         file_data = them_d["directory"]
@@ -412,6 +422,8 @@ class Receiver:
                     # overwrite it
                     overwrite_allowed = True
 
+        self._overwrite_allowed = overwrite_allowed
+
         # get confirmation from the user before writing to the local directory
         if os.path.exists(abs_destname):
             if overwrite_allowed:  # overwrite is intentional
@@ -437,7 +449,13 @@ class Receiver:
                 ok = input("ok? (Y/n): ")
                 if ok.lower().startswith("y") or len(ok) == 0:
                     if os.path.exists(self.abs_destname):
-                        self._remove_existing(self.abs_destname)
+                        if self._overwrite_allowed:
+                            self._remove_existing(self.abs_destname)
+                        else:
+                            self._msg(
+                                f"Error: refusing to overwrite existing "
+                                f"{repr(os.path.basename(self.abs_destname))}")
+                            raise TransferRejectedError()
                     break
                 print("transfer rejected", file=sys.stderr)
                 t.detail(answer="no")
@@ -484,7 +502,32 @@ class Receiver:
     def _write_file(self, f):
         tmp_name = f.name
         f.close()
-        os.rename(tmp_name, self.abs_destname)
+        if self._overwrite_allowed:
+            os.replace(tmp_name, self.abs_destname)
+        else:
+            try:
+                try:
+                    os.link(tmp_name, self.abs_destname)
+                except FileExistsError:
+                    raise
+                except OSError as e:
+                    if e.errno not in (errno.EPERM, errno.EACCES, errno.EXDEV,
+                                       errno.ENOTSUP, errno.EOPNOTSUPP):
+                        raise
+                    # Fallback for filesystems that do not support hard links:
+                    # exclusive creation still prevents overwriting an existing file.
+                    with open(self.abs_destname, "xb") as dst, open(tmp_name, "rb") as src:
+                        shutil.copyfileobj(src, dst)
+            except FileExistsError:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                self._msg(
+                    f"Error: refusing to overwrite existing "
+                    f"{repr(os.path.basename(self.abs_destname))}")
+                raise TransferRejectedError()
+            os.unlink(tmp_name)
         self._msg(f"Received file written to: {self.abs_destname}")
 
     def _extract_file(self, zf, info, extract_dir):
@@ -508,12 +551,21 @@ class Receiver:
 
     def _write_directory(self, f):
         self._msg("Unpacking zipfile..")
-        with self.args.timing.add("unpack zip"):
-            with zipfile.ZipFile(f, "r") as zf:
-                for info in zf.infolist():
-                    self._extract_file(zf, info, self.abs_destname)
+        try:
+            try:
+                os.mkdir(self.abs_destname)
+            except FileExistsError:
+                self._msg(
+                    f"Error: refusing to overwrite existing "
+                    f"{repr(os.path.basename(self.abs_destname))}")
+                raise TransferRejectedError()
+            with self.args.timing.add("unpack zip"):
+                with zipfile.ZipFile(f, "r") as zf:
+                    for info in zf.infolist():
+                        self._extract_file(zf, info, self.abs_destname)
 
-            self._msg(f"Received files written to: {self.abs_destname}")
+                self._msg(f"Received files written to: {self.abs_destname}")
+        finally:
             f.close()
 
     @inlineCallbacks
