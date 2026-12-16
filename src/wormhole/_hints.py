@@ -54,7 +54,7 @@ def parse_hint_argv(hint, stderr=sys.stderr):
     hint_host = ""
     pieces = []  # hint_value split into pieces
     # parse IPv6 address (must have square brackets)
-    mo = re.search(r'^\[([a-zA-Z0-9:]+)\]:(.*)$', hint_value)
+    mo = re.search(r'^\[([a-zA-Z0-9:.]+)\]:(.*)$', hint_value)
     if mo:
         hint_host = mo.group(1)
         if not isIPv6Address(hint_host):
