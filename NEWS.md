@@ -3,6 +3,7 @@ User-visible changes in "magic-wormhole":
 ## Upcoming Release
 
 * (add release-notes here when making PRs)
+* ``wormhole ssh accept --key-file`` now accepts a path to a public-key file, not only a directory
 * Report malformed ``--transit-helper`` values as command-line errors before starting a transfer (#429).
 * Export the status API's union types (``ConnectionStatus``, ``PeerSharedKey``, ``CodeStatus``, ``PeerConnection``) and their member classes from ``wormhole`` (#608, #641)
 * Fix a crash in ``wormhole send --text`` when the peer sends a ``transit`` message (#742)

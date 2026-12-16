@@ -28,7 +28,11 @@ def find_public_key(hint=None):
         if not exists(hint):
             raise PubkeyError(f"Can't find '{hint}'")
 
-    pubkeys = [f for f in os.listdir(hint) if f.endswith('.pub')]
+    if os.path.isfile(hint):
+        hint, filename = os.path.split(hint)
+        pubkeys = [filename]
+    else:
+        pubkeys = [f for f in os.listdir(hint) if f.endswith('.pub')]
     if len(pubkeys) == 0:
         raise PubkeyError(f"No public keys in '{hint}'")
     elif len(pubkeys) > 1:
