@@ -4,7 +4,7 @@ from ._status import (  # export as public API
     WormholeStatus, DilationStatus,
     ConnectionStatus, PeerSharedKey, CodeStatus, PeerConnection,
     Disconnected, Connecting, Connected, Failed, Closed,
-    NoPeer, ConnectingPeer, ConnectedPeer, ReconnectingPeer, StoppedPeer,
+    NoPeer, ConnectingPeer, ConnectedPeer, MissingPeer, ReconnectingPeer, StoppedPeer,
     NoKey, AllegedSharedKey, ConfirmedKey,
     NoCode, AllocatedCode, ConsumedCode,
 )
@@ -19,7 +19,7 @@ __all__ = [
     "WormholeStatus",
     "ConnectionStatus", "PeerSharedKey", "CodeStatus", "PeerConnection",
     "Disconnected", "Connecting", "Connected", "Failed", "Closed",
-    "NoPeer", "ConnectingPeer", "ConnectedPeer", "ReconnectingPeer", "StoppedPeer",
+    "NoPeer", "ConnectingPeer", "ConnectedPeer", "MissingPeer", "ReconnectingPeer", "StoppedPeer",
     "NoKey", "AllegedSharedKey", "ConfirmedKey",
     "NoCode", "AllocatedCode", "ConsumedCode",
 
