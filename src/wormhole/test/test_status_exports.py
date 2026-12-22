@@ -4,7 +4,7 @@ from wormhole import _status
 NAMES = [
     "ConnectionStatus", "PeerSharedKey", "CodeStatus", "PeerConnection",
     "Disconnected", "Connecting", "Connected", "Failed", "Closed",
-    "NoPeer", "ConnectingPeer", "ConnectedPeer", "ReconnectingPeer", "StoppedPeer",
+    "NoPeer", "ConnectingPeer", "ConnectedPeer", "MissingPeer", "ReconnectingPeer", "StoppedPeer",
     "NoKey", "AllegedSharedKey", "ConfirmedKey",
     "NoCode", "AllocatedCode", "ConsumedCode",
 ]

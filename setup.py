@@ -38,9 +38,9 @@ setup(name="magic-wormhole",
                 "wormhole.test.dilate",
                 ],
       data_files=[
-          ("share/bash-completion/completions", ["wormhole_complete.bash"]),
-          ("share/zsh/site-functions", ["wormhole_complete.zsh"]),
-          ("share/fish/vendor_completions.d", ["wormhole_complete.fish"]),
+          ("share/bash-completion/completions", ["completions/wormhole.bash"]),
+          ("share/zsh/site-functions", ["completions/_wormhole"]),
+          ("share/fish/vendor_completions.d", ["completions/wormhole.fish"]),
       ],
       entry_points={
           "console_scripts":
