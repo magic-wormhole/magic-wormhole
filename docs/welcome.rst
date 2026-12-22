@@ -395,10 +395,11 @@ If you desire shell tab-completion on sub-commands, we include generated
 files `from
 Click <https://click.palletsprojects.com/en/stable/shell-completion/>`__
 for Bash, Zsh and Fish shells in
-`wormhole_complete.bash <https://github.com/magic-wormhole/magic-wormhole/blob/master/wormhole_complete.bash>`__
-(or ``.zsh``, ``.fish``). Put this file in your favourite location and
-add a line like ``source ~/wormhole_complete.bash`` to ``~/.bashrc``
-(or similar for ``zsh`` and ``fish`` shells).
+`completions/ <https://github.com/magic-wormhole/magic-wormhole/tree/master/completions>`__
+(``wormhole.bash``, ``_wormhole`` for Zsh and ``wormhole.fish``). Installing
+the package puts them under ``share/``, where each shell looks for them.
+For a manual setup, add a line like ``source ~/wormhole.bash`` to
+``~/.bashrc`` (or similar for ``zsh`` and ``fish`` shells).
 
 Library
 -------
