@@ -1,4 +1,5 @@
 import builtins
+import errno
 import io
 import os
 import re
@@ -33,6 +34,7 @@ from .._interfaces import ITorManager
 from ..cli import cli, cmd_receive, cmd_send, welcome
 from ..errors import (ServerConnectionError, ServerError, TransferError,
                       UnsendableFileError, WelcomeError, WrongPasswordError)
+from ..timing import DebugTiming
 from .common import config, setup_mailbox
 
 
@@ -1621,3 +1623,119 @@ def test_inconsistent_receive_allocate():
     )
     assert result.exit_code != 0
     assert "Cannot specify a code" in result.output
+
+
+def _make_receiver(cwd, output_file=None, accept_file=True):
+    args = mock.Mock()
+    args.relay_url = ""
+    args.cwd = str(cwd)
+    args.output_file = output_file
+    args.accept_file = accept_file
+    args.stderr = io.StringIO()
+    args.timing = DebugTiming()
+    return cmd_receive.Receiver(args)
+
+
+def test_receive_file_race_refuses_overwrite(tmp_path):
+    """If the destination file appears after _decide_destname, _write_file
+    must not clobber it and must clean up its temporary file."""
+    r = _make_receiver(tmp_path)
+    f = r._handle_file({"file": {"filename": "target.txt", "filesize": 8}})
+    f.write(b"incoming")
+    f.flush()
+    tmp_name = f.name
+    assert os.path.exists(tmp_name)
+
+    # Simulate a concurrent process creating the target file during transfer.
+    target = tmp_path / "target.txt"
+    target.write_bytes(b"preexisting")
+
+    with pytest.raises(cmd_receive.TransferRejectedError):
+        r._write_file(f)
+
+    assert target.read_bytes() == b"preexisting"
+    assert not os.path.exists(tmp_name)
+    assert "refusing to overwrite" in r.args.stderr.getvalue()
+
+
+def test_receive_file_tmp_does_not_clobber_existing_tmp(tmp_path):
+    """_handle_file creates a unique temp file exclusively and does not
+    overwrite a pre-existing <dest>.tmp file."""
+    preexisting_tmp = tmp_path / "target.txt.tmp"
+    preexisting_tmp.write_bytes(b"keep me")
+
+    r = _make_receiver(tmp_path)
+    f = r._handle_file({"file": {"filename": "target.txt", "filesize": 4}})
+    f.write(b"data")
+    r._write_file(f)
+
+    assert preexisting_tmp.read_bytes() == b"keep me"
+    assert (tmp_path / "target.txt").read_bytes() == b"data"
+
+
+def test_receive_file_link_fallback_exclusive(tmp_path):
+    """When os.link is unsupported (e.g. EPERM), _write_file falls back to
+    exclusive creation so it succeeds on a fresh target and refuses to
+    overwrite an existing one."""
+    r1 = _make_receiver(tmp_path)
+    f1 = r1._handle_file({"file": {"filename": "fresh.txt", "filesize": 5}})
+    f1.write(b"hello")
+    f1.flush()
+    tmp1 = f1.name
+    with mock.patch.object(
+        cmd_receive.os, "link", side_effect=OSError(errno.EPERM, "not permitted")
+    ):
+        r1._write_file(f1)
+    assert (tmp_path / "fresh.txt").read_bytes() == b"hello"
+    assert not os.path.exists(tmp1)
+
+    r2 = _make_receiver(tmp_path)
+    f2 = r2._handle_file({"file": {"filename": "raced.txt", "filesize": 3}})
+    f2.write(b"new")
+    f2.flush()
+    tmp2 = f2.name
+    (tmp_path / "raced.txt").write_bytes(b"old")
+    with mock.patch.object(
+        cmd_receive.os, "link", side_effect=OSError(errno.EPERM, "not permitted")
+    ):
+        with pytest.raises(cmd_receive.TransferRejectedError):
+            r2._write_file(f2)
+    assert (tmp_path / "raced.txt").read_bytes() == b"old"
+    assert not os.path.exists(tmp2)
+
+
+def test_receive_ask_permission_race_refuses_overwrite(tmp_path):
+    """If the destination appears while waiting for user confirmation and
+    overwrite is not allowed, _ask_permission must refuse instead of deleting it."""
+    r = _make_receiver(tmp_path, accept_file=False)
+    r.abs_destname = r._decide_destname("file", "raced.txt")
+    target = tmp_path / "raced.txt"
+    target.write_bytes(b"precious")
+
+    with mock.patch("builtins.input", return_value="y"):
+        with pytest.raises(cmd_receive.TransferRejectedError):
+            r._ask_permission()
+
+    assert target.read_bytes() == b"precious"
+
+
+def test_receive_directory_race_refuses_overwrite(tmp_path):
+    """If the destination directory appears after _decide_destname,
+    _write_directory must refuse to unpack over it."""
+    r = _make_receiver(tmp_path)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("a.txt", "incoming")
+    buf.seek(0)
+
+    r.abs_destname = r._decide_destname("directory", "mydir")
+    existing = tmp_path / "mydir"
+    existing.mkdir()
+    (existing / "a.txt").write_text("existing")
+
+    with pytest.raises(cmd_receive.TransferRejectedError):
+        r._write_directory(buf)
+
+    assert (existing / "a.txt").read_text() == "existing"
+    assert buf.closed
+    assert "refusing to overwrite" in r.args.stderr.getvalue()
