@@ -7,7 +7,7 @@ How to Prepare a Release
    prepare-release
 
 -  Re-export completions: make completions ; git add
-   wormhole_complete.\* ; git commit -m “completions”
+   completions ; git commit -m “completions”
    (this step requires installed bash, zsh, and fish)
 
 -  Update NEWS.md
