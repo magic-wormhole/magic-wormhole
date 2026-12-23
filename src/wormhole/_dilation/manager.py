@@ -21,7 +21,7 @@ from .connection import KCM, Ping, Pong, Open, Data, Close, Ack
 from .inbound import Inbound
 from .outbound import Outbound
 from .._status import (DilationStatus, WormholeStatus,
-                       ConnectedPeer, ConnectingPeer, ReconnectingPeer, StoppedPeer,
+                       ConnectedPeer, ConnectingPeer, MissingPeer, ReconnectingPeer, StoppedPeer,
                        )
 
 
@@ -371,7 +371,9 @@ class Manager:
         # Only the Leader does this (as only it can decide "we need a
         # new generation")
         self._traffic = None
+        # The Leader schedules pings, the Follower only monitors their arrival.
         self._timer = None
+        self._connected_peer = None
 
     def _signal_reconnect(self):
         """
@@ -570,11 +572,15 @@ class Manager:
         else:
             self.connection_lost_follower()
 
-    def _stop_using_connection(self):
-        # the connection is already lost by this point
+    def _stop_monitoring_peer(self):
+        self._connected_peer = None
         if self._timer is not None:
             self._timer.cancel()
             self._timer = None
+
+    def _stop_using_connection(self):
+        # the connection is already lost by this point
+        self._stop_monitoring_peer()
         self._connection = None
         self._inbound.stop_using_connection()
         self._outbound.stop_using_connection()  # does c.unregisterProducer
@@ -644,34 +650,40 @@ class Manager:
         """
         Signal that we have selected a peer connection to use
         """
-        self._maybe_send_status(
-            evolve(
-                self._latest_status,
-                peer_connection=ConnectedPeer(
-                    self._reactor.seconds(),
-                    self._reactor.seconds() + (self._ping_interval * 2),
-                    conn._description,
-                ),
-            )
-        )
+        now = self._reactor.seconds()
+        self._update_connected_peer(ConnectedPeer(
+            now, now + 2 * self._ping_interval, conn._description,
+        ))
 
     def _peer_saw_ping(self):
-        """
-        We have just seen Ping or Pong traffic from our peer.
+        """Refresh the current connection on Ping or Pong, even after silence."""
+        if self._connected_peer is not None:
+            self._update_connected_peer(evolve(
+                self._connected_peer,
+                expires_at=self._reactor.seconds() + 2 * self._ping_interval,
+            ))
 
-        Note that only the Leader sends Pings so one side will see
-        only Pongs and one will see only Pings.
-        """
-        if isinstance(self._latest_status.peer_connection, ConnectedPeer):
-            self._maybe_send_status(
-                evolve(
-                    self._latest_status,
-                    peer_connection=evolve(
-                        self._latest_status.peer_connection,
-                        expires_at=self._reactor.seconds() + (self._ping_interval * 2),
-                    )
-                )
-            )
+    def _update_connected_peer(self, peer):
+        # Keep the metadata while MissingPeer is visible in case a ping arrives.
+        self._connected_peer = peer
+        if self._my_role is FOLLOWER:
+            delay = max(0, peer.expires_at - self._reactor.seconds())
+            if self._timer is None:
+                self._timer = self._reactor.callLater(delay, self._peer_expired)
+            else:
+                self._timer.reset(delay)
+        self._maybe_send_status(evolve(self._latest_status, peer_connection=peer))
+
+    def _peer_expired(self):
+        self._timer = None
+        self._report_missing_peer()
+
+    def _report_missing_peer(self):
+        if not isinstance(self._latest_status.peer_connection, MissingPeer):
+            self._maybe_send_status(evolve(
+                self._latest_status,
+                peer_connection=MissingPeer(self._reactor.seconds()),
+            ))
 
     # subchannel maintenance
     def allocate_subchannel_id(self):
@@ -836,9 +848,7 @@ class Manager:
     def abandon_connection(self):
         # we think we're still connected, but the Leader disagrees. Or we've
         # been told to shut down.
-        if self._timer is not None:
-            self._timer.cancel()
-            self._timer = None
+        self._stop_monitoring_peer()
         self._connection.disconnect()  # let connection_lost do cleanup
 
     @m.output()
@@ -853,6 +863,10 @@ class Manager:
                 peer_connection=ConnectingPeer(self._reactor.seconds()),
             )
         )
+
+    @m.output()
+    def send_status_missing(self):
+        self._report_missing_peer()
 
     @m.output()
     def send_status_reconnecting(self):
@@ -903,7 +917,7 @@ class Manager:
 
     # Follower
     # if we notice a lost connection, just wait for the Leader to notice too
-    CONNECTED.upon(connection_lost_follower, enter=LONELY, outputs=[])
+    CONNECTED.upon(connection_lost_follower, enter=LONELY, outputs=[send_status_missing])
     LONELY.upon(rx_RECONNECT, enter=CONNECTING,
                 outputs=[send_reconnecting, start_connecting,
                          send_status_dilation_generation, send_status_reconnecting])

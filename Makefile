@@ -16,9 +16,9 @@ test:
 	python3 -m pytest
 
 completions:
-	bash -c '_WORMHOLE_COMPLETE=bash_source wormhole > wormhole_complete.bash'
-	zsh -c '_WORMHOLE_COMPLETE=zsh_source wormhole > wormhole_complete.zsh'
-	fish -c '_WORMHOLE_COMPLETE=fish_source wormhole > wormhole_complete.fish'
+	bash -c '_WORMHOLE_COMPLETE=bash_source wormhole > completions/wormhole.bash'
+	zsh -c '_WORMHOLE_COMPLETE=zsh_source wormhole > completions/_wormhole'
+	fish -c '_WORMHOLE_COMPLETE=fish_source wormhole > completions/wormhole.fish'
 # see Issue 524 for more; support bash < 4.4 for MacOS
 	patch -p1 < bash-completions-version-4.patch
 

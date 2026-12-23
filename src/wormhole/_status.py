@@ -52,6 +52,15 @@ class ConnectingPeer:
 
 
 @frozen
+class MissingPeer:
+    """
+    The Follower lost its connection or missed the local ping deadline.
+    The Leader decides whether to reconnect.
+    """
+    detected_at: float  # seconds since epoch
+
+
+@frozen
 class ReconnectingPeer:
     """
     We are actively trying to connect to a peer.
@@ -116,7 +125,7 @@ PeerSharedKey = NoKey | AllegedSharedKey | ConfirmedKey
 CodeStatus = NoCode | AllocatedCode | ConsumedCode
 
 # Dilation only
-PeerConnection = NoPeer | ConnectingPeer | ConnectedPeer | ReconnectingPeer | StoppedPeer
+PeerConnection = NoPeer | ConnectingPeer | ConnectedPeer | MissingPeer | ReconnectingPeer | StoppedPeer
 
 
 # NOTE: probably none of the status stuff should ever reveal secret or

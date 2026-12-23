@@ -6,6 +6,7 @@ import pytest
 import pytest_twisted
 
 from ...eventual import EventualQueue
+from ..._status import ConnectedPeer, MissingPeer, ReconnectingPeer, StoppedPeer
 from ..._interfaces import ISend, ITerminator, ISubChannel
 from ...util import dict_to_bytes
 from ..._dilation import roles
@@ -478,6 +479,88 @@ def test_leader():
     assert h.inbound.mock_calls == [mock.call.use_connection(c3)]
     assert h.outbound.mock_calls[1:] == [mock.call.use_connection(c3)]
     clear_mock_calls(h.inbound, h.outbound)
+
+
+@pytest.fixture
+def connected_follower():
+    m, h = make_manager(leader=False)
+    m._reactor = h.clock
+    m.got_wormhole_versions({"can-dilate": ["ged"]})
+    with mock.patch("wormhole._dilation.manager.Connector"):
+        m.rx_PLEASE({"side": LEADER})
+        h.send.reset_mock()
+        h.peers = []
+        m._status = lambda status: h.peers.append(status.peer_connection)
+        h.connection = mock.Mock(_description="direct")
+        m.have_peer(h.connection)
+        m.connector_connection_made(h.connection)
+        yield m, h
+
+
+def test_follower_timeout_is_passive(connected_follower):
+    m, h = connected_follower
+    h.clock.advance(59)
+    assert h.peers == [ConnectedPeer(0, 60, "direct")]
+    h.clock.advance(1)
+    assert h.peers[-1] == MissingPeer(60)
+    h.clock.advance(120)
+    h.connection.disconnect.assert_not_called()
+    h.send.send.assert_not_called()
+    m.connector_connection_lost()
+    assert h.peers == [ConnectedPeer(0, 60, "direct"), MissingPeer(60)]
+
+
+def test_follower_ping_postpones_and_restores(connected_follower):
+    m, h = connected_follower
+    h.clock.advance(20)
+    m.got_record(Ping(b"ping"))
+    h.clock.advance(59)
+    assert h.peers == [ConnectedPeer(0, 60, "direct"), ConnectedPeer(0, 80, "direct")]
+    h.clock.advance(1)
+    assert h.peers[-1] == MissingPeer(80)
+    h.clock.advance(10)
+    m.got_record(Ping(b"late"))
+    assert h.peers[-1] == ConnectedPeer(0, 150, "direct")
+    h.clock.advance(60)
+    assert h.peers[-1] == MissingPeer(150)
+
+
+def test_follower_loss_and_replacement(connected_follower):
+    m, h = connected_follower
+    h.clock.advance(10)
+    m.connector_connection_lost()
+    assert h.peers[-1] == MissingPeer(10)
+    m.rx_RECONNECT()
+    replacement = mock.Mock(_description="relay")
+    m.have_peer(replacement)
+    m.connector_connection_made(replacement)
+    h.clock.advance(50)
+    assert h.peers[-1] == ConnectedPeer(10, 70, "relay")
+    h.clock.advance(10)
+    assert h.peers[-1] == MissingPeer(70)
+
+
+def test_follower_shutdown_cancels_timeout(connected_follower):
+    m, h = connected_follower
+    m.stop()
+    m.got_record(Ping(b"late"))
+    h.clock.advance(60)
+    assert h.peers == [ConnectedPeer(0, 60, "direct")]
+    m.connector_connection_lost()
+    h.clock.advance(60)
+    assert h.peers[-1] == StoppedPeer()
+
+
+def test_follower_reconnect_after_timeout(connected_follower):
+    m, h = connected_follower
+    h.clock.advance(60)
+    assert h.peers[-1] == MissingPeer(60)
+    m.rx_RECONNECT()
+    h.connection.disconnect.assert_called_once_with()
+    h.send.send.assert_not_called()
+    m.connector_connection_lost()
+    h.send.send.assert_called_once_with("dilate-1", dict_to_bytes({"type": "reconnecting"}))
+    assert h.peers[-1] == ReconnectingPeer(60)
 
 
 def test_follower():
