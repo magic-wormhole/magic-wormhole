@@ -271,6 +271,27 @@ def test_create():
     m, h = make_manager()
 
 
+def test_malformed_peer_hints_do_not_raise():
+    # The Leader consumes connection-hints from the Follower while it is
+    # CONNECTING. That message is untrusted wire data, so a malformed entry
+    # must be ignored (as transit.py already does) instead of raising out of
+    # the state machine and killing the connection attempt.
+    m, h = make_manager(leader=True)
+    m.got_wormhole_versions({"can-dilate": ["ged"]})
+    c = mock.Mock()
+    connector = mock.Mock(return_value=c)
+    with mock.patch("wormhole._dilation.manager.Connector", connector):
+        m.rx_PLEASE({"side": FOLLOWER})
+        for hints in ([{"type": "relay-v1"}],
+                      [{"type": "relay-v1", "hints": None}],
+                      [{"type": "relay-v1", "hints": [None]}],
+                      [None]):
+            m.rx_HINTS({"hints": hints})
+        # a hints message with no hints list at all
+        m.rx_HINTS({})
+    assert c.mock_calls == [mock.call.start()] + [mock.call.got_hints([])] * 5
+
+
 def test_leader():
     m, h = make_manager(leader=True)
     assert h.send.mock_calls == []
