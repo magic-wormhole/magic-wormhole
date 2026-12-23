@@ -173,6 +173,10 @@ def test_parse_hint_argv():
         "2001:0db8:85a3::8a2e:0370:7334", 1234, 2.6)
     assert stderr == ""
 
+    h, stderr = p("tcp:[::ffff:192.0.2.1]:1234")
+    assert h == DirectTCPV1Hint("::ffff:192.0.2.1", 1234, 0.0)
+    assert stderr == ""
+
     h, stderr = p("tcp:[abc::xyz]:1234")
     assert h is None
     assert stderr == "invalid IPv6 address in TCP hint 'tcp:[abc::xyz]:1234'\n"
@@ -201,15 +205,15 @@ def test_encode_hint():
                       "port": 1234}
     assert e(RelayV1Hint([DirectTCPV1Hint("foo", 12, 0.0),
                                     DirectTCPV1Hint("bar", 13, 0.0)])) == \
-                     {"type": "relay-v1",
+                      {"type": "relay-v1",
                       "hints": [
-                          {"type": "direct-tcp-v1",
+                         {"type": "direct-tcp-v1",
                            "hostname": "foo",
                            "port": 12,
                            "priority": 0.0},
-                          {"type": "direct-tcp-v1",
+                           {"type": "direct-tcp-v1",
                            "hostname": "bar",
-                           "port": 13,
+                               "port": 13,
                            "priority": 0.0},
                       ]}
     assert e(TorTCPV1Hint("host", 1234, 1.0)) == \
