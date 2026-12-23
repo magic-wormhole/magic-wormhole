@@ -1,6 +1,8 @@
 import io
 from collections import namedtuple
 from unittest import mock
+
+from hypothesis import given, strategies as st
 from twisted.internet import endpoints, reactor
 from .._hints import (endpoint_from_hint_obj, parse_hint_argv, parse_tcp_v1_hint,
                       describe_hint_obj, parse_hint, encode_hint,
@@ -84,6 +86,18 @@ def test_parse_tcp_v1_hint():
             "hostname": "foo",
             "port": "not a number"
         }) is None  # invalid port
+    assert p({
+        "type": "tor-tcp-v1",
+        "hostname": "foo",
+        "port": 1234,
+        "priority": "not a number",
+    }) is None  # invalid priority
+    assert p({
+        "type": "tor-tcp-v1",
+        "hostname": "foo",
+        "port": 1234,
+        "priority": False,
+    }) is None  # invalid priority
 
 def test_parse_hint():
     p = parse_hint
@@ -191,15 +205,15 @@ def test_encode_hint():
                       "port": 1234}
     assert e(RelayV1Hint([DirectTCPV1Hint("foo", 12, 0.0),
                                     DirectTCPV1Hint("bar", 13, 0.0)])) == \
-                     {"type": "relay-v1",
+                      {"type": "relay-v1",
                       "hints": [
-                          {"type": "direct-tcp-v1",
+                         {"type": "direct-tcp-v1",
                            "hostname": "foo",
                            "port": 12,
                            "priority": 0.0},
-                          {"type": "direct-tcp-v1",
+                           {"type": "direct-tcp-v1",
                            "hostname": "bar",
-                           "port": 13,
+                               "port": 13,
                            "priority": 0.0},
                       ]}
     assert e(TorTCPV1Hint("host", 1234, 1.0)) == \
@@ -211,3 +225,15 @@ def test_encode_hint():
         e("not a Hint")
     assert "unknown hint type" in str(f.value)
     assert "not a Hint" in str(f.value)
+
+@given(st.text(), st.integers(), st.floats() | st.integers())
+def test_hint_encode_roundtrip(hostname: str, port: int, priority: float | int):
+    tcp_hint = DirectTCPV1Hint(hostname, port, priority)
+    tor_hint = TorTCPV1Hint(hostname, port, priority)
+    relay_hint = RelayV1Hint([tcp_hint, tor_hint])
+    e = encode_hint
+    p1 = parse_hint
+
+    assert p1(e(tcp_hint)) == tcp_hint
+    assert p1(e(tor_hint)) == tor_hint
+    assert p1(e(relay_hint)) == relay_hint

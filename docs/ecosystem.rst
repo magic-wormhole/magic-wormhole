@@ -39,7 +39,7 @@ There are several main features of the core protocol; while implementations stri
 The only known Mailbox Server is https://github.com/magic-wormhole/magic-wormhole-mailbox-server
 The only known Transit Relay implementation is https://github.com/magic-wormhole/magic-wormhole-transit-relay
 
-The Dilation protocol itself is still in development (with a basically-complete Python implementation, a servicable specification and an in-development Rust implementation).
+The Dilation protocol itself is still in development (with a basically-complete Python implementation, a serviceable specification and an in-development Rust implementation).
 
 The "Seeds" extension is a plan with no known implementations or specifications
 
