@@ -1,7 +1,7 @@
-diff --git a/wormhole_complete.bash b/wormhole_complete.bash
+diff --git a/completions/wormhole.bash b/completions/wormhole.bash
 index 8a327d5..0b4c2ee 100644
---- a/wormhole_complete.bash
-+++ b/wormhole_complete.bash
+--- a/completions/wormhole.bash
++++ b/completions/wormhole.bash
 @@ -22,7 +22,11 @@ _wormhole_completion() {
  }
  

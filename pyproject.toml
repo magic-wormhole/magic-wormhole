@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=64.0.0", "wheel", "versioneer"]
+requires = ["setuptools>=69.3.0", "wheel", "versioneer"]
 build-backend = "setuptools.build_meta"
 [tool.versioneer]
 VCS = "git"

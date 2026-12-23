@@ -7,7 +7,7 @@ decide how to transfer the data. This application-layer protocol is
 described here.
 
 All application-level messages are dictionaries, which are JSON-encoded
-and and UTF-8 encoded before being handed to ``wormhole.send`` (which
+and UTF-8 encoded before being handed to ``wormhole.send`` (which
 then encrypts them before sending through the mailbox server to the
 peer).
 

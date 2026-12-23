@@ -62,7 +62,7 @@ class Connector:
     of the dilated connection.
 
     I send connection hints when my InboundConnectionFactory yields addresses
-    (self.listener_ready), and I initiate outbond connections (with
+    (self.listener_ready), and I initiate outbound connections (with
     OutboundConnectionFactory) as I receive connection hints from my peer
     (self.got_hints). Both factories use my build_protocol() method to create
     connection.DilatedConnectionProtocol instances. I track these protocol
