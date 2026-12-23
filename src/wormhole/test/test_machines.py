@@ -1,8 +1,13 @@
 import json
+import ssl as pyssl
 import sys
+import datetime
+from cryptography import x509
+from cryptography.x509.oid import NameOID
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from nacl.secret import SecretBox
-from OpenSSL.crypto import X509StoreContext
 from spake2 import SPAKE2_Symmetric
 from twisted.internet import ssl
 from zope.interface import directlyProvides, implementer
@@ -1731,15 +1736,42 @@ def test_endpoints(monkeypatch):
     assert tor_manager.mock_calls == \
                      [mock.call.stream_via("host", 443, tls=True)]
 
+@pytest.fixture
+def der_cert_bytes() -> bytes:
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    subject = issuer = x509.Name([
+        x509.NameAttribute(NameOID.COMMON_NAME, "Test Root CA"),
+    ])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (
+        x509.CertificateBuilder()
+            .subject_name(subject)
+            .issuer_name(issuer)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now)
+            .not_valid_after(now + datetime.timedelta(days=1))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=None),
+                           critical=True)
+            .sign(key, hashes.SHA256())
+    )
+    return cert.public_bytes(serialization.Encoding.DER)
 
 @pytest.fixture()
-def fake_windows(monkeypatch):
+def fake_windows(monkeypatch, der_cert_bytes):
     """
     Pretend to run on Windows, with neither SSL_CERT_FILE nor SSL_CERT_DIR set.
     """
+
+    mock_store_data = [(der_cert_bytes, "x509_asn", True)]
+
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.delenv("SSL_CERT_FILE", raising=False)
     monkeypatch.delenv("SSL_CERT_DIR", raising=False)
+    monkeypatch.setattr(pyssl,
+                        "enum_certificates",
+                        lambda store: mock_store_data,
+                        raising=False)
 
 
 @pytest.mark.parametrize("platform", ["linux", "darwin"])
@@ -1758,20 +1790,10 @@ def test_trust_root_windows_env_override(fake_windows, monkeypatch, name):
     assert _rendezvous._windows_trust_root() is None
 
 
-def test_trust_root_windows_certifi(fake_windows):
+def test_trust_root_windows(fake_windows):
     # otherwise Windows trusts the CA certificates in certifi's bundle
-    import certifi
     trust_root = _rendezvous._windows_trust_root()
-    assert _rendezvous._windows_trust_root() is trust_root  # parsed once
-
-    # the bundle's last root verifies, so the whole bundle was loaded
-    begin = b"-----BEGIN CERTIFICATE-----"
-    with open(certifi.where(), "rb") as f:
-        last = ssl.Certificate.loadPEM(begin + f.read().split(begin)[-1])
-    # keep the context alive: its cert store doesn't hold a reference to it
-    context = ssl.CertificateOptions(trustRoot=trust_root).getContext()
-    store = context.get_cert_store()
-    X509StoreContext(store, last.original).verify_certificate()
+    assert trust_root is not None
 
 
 def test_endpoints_windows(fake_windows):

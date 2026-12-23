@@ -67,37 +67,33 @@ def _windows_trust_root():
     keep Twisted's default (platformTrust).
 
     On Windows, platformTrust() finds no CA certificates, so every TLS
-    connection fails with "certificate verify failed". There we trust
-    certifi's bundle instead, unless SSL_CERT_FILE or SSL_CERT_DIR points
-    OpenSSL somewhere else. This can go once Twisted's platformTrust()
-    handles Windows: https://github.com/twisted/twisted/issues/6371 and
+    connection fails with "certificate verify failed". There we manually get
+    the certificates from the Windows system certificate store instead,
+    unless SSL_CERT_FILE or SSL_CERT_DIR points OpenSSL somewhere else.
+    This can go once Twisted's platformTrust() handles Windows:
+    https://github.com/twisted/twisted/issues/6371 and
     https://github.com/twisted/twisted/issues/9209
     """
+
     if sys.platform != "win32":
         return None
     if os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR"):
         return None
-    return _certifi_trust_root()
 
+    return _get_windows_cert_store()
 
 @cache
-def _certifi_trust_root():
-    """
-    Build a trust root from certifi's CA bundle, parsed once so reconnects
-    don't re-read it.
-    """
-    import certifi  # only a dependency on Windows
-    with open(certifi.where(), "rb") as f:
-        bundle = f.read()
-    # Certificate.loadPEM() reads a single certificate, so split the bundle.
-    # It parses with OpenSSL, which (unlike cryptography's loader) doesn't
-    # warn about the few roots in the bundle with non-positive serial numbers.
-    end = b"-----END CERTIFICATE-----"
-    return ssl.trustRootFromCertificates([
-        ssl.Certificate.loadPEM(pem + end)
-        for pem in bundle.split(end)
-        if b"-----BEGIN CERTIFICATE-----" in pem
-    ])
+def _get_windows_cert_store():
+    import ssl as pyssl
+
+    from cryptography.x509.oid import ExtendedKeyUsageOID
+
+    SERVER_AUTH_KEY = ExtendedKeyUsageOID.SERVER_AUTH.dotted_string
+
+    return ssl.trustRootFromCertificates(
+        ssl.Certificate.loadPEM(pyssl.DER_cert_to_PEM_cert(der_bytes))
+        for der_bytes, encoding, trust in pyssl.enum_certificates("ROOT")
+        if encoding == "x509_asn" and (trust is True or SERVER_AUTH_KEY in trust))
 
 
 @attrs
