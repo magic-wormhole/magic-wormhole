@@ -31,6 +31,24 @@ It is possible for clients to specify zero or many Transit Relays, but both peer
 This document does not try to describe any of these protocols in detail.
 
 
+Public Servers
+--------------
+
+These are the known public Mailbox Servers and Transit Relays:
+
+* Brian's / the default one:
+
+  * mailbox: ``relay.magic-wormhole.io``
+  * transit: ``tcp:transit.magic-wormhole.io:4001``
+  * (note: no websockets protocol transit relay support)
+
+* Winden / Destiny / Least Authority's:
+
+  * mailbox: ``wss://mailbox.mw.leastauthority.com/v1``
+  * transit: ``tcp://relay.mw.leastauthority.com:4001``
+  * transit: ``wss://relay.mw.leastauthority.com``
+
+
 Implementations and Support
 ---------------------------
 
