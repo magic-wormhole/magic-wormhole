@@ -1742,7 +1742,7 @@ def der_cert_bytes() -> bytes:
     subject = issuer = x509.Name([
         x509.NameAttribute(NameOID.COMMON_NAME, "Test Root CA"),
     ])
-    now = datetime.datetime.now(datetime.UTC)
+    now = datetime.datetime.now(datetime.timezone.utc)
     cert = (
         x509.CertificateBuilder()
             .subject_name(subject)
