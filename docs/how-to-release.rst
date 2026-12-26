@@ -3,7 +3,7 @@ How to Prepare a Release
 
 - export MAINTAINER=meejah@meejah.ca
 
--  create a branch: git checkout main ; git pull ; git checkout -b
+-  create a branch: git checkout master ; git pull ; git checkout -b
    prepare-release
 
 -  Re-export completions: make completions ; git add
@@ -14,7 +14,12 @@ How to Prepare a Release
 
    - copy-edit
    - add missing credits
-   - change title for "Upcoming Release" to correct version, date
+   - move this release's entries out of "Upcoming Release" into a new
+     "## Release <version> (<date>)" heading below it, like the older
+     releases; the date is the day the release is uploaded to PyPI
+   - keep "Upcoming Release" at the top of the file with only the
+     "(add release-notes here when making PRs)" placeholder line, so the
+     next release starts from an empty section
 
 -  make release
    (this step requires having PySequoia installed, and will OpenPGP sign the package )

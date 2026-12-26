@@ -4,6 +4,9 @@ User-visible changes in "magic-wormhole":
 
 * (add release-notes here when making PRs)
 * Install the shell completion files under the names each shell loads automatically (``wormhole.bash``, ``_wormhole``, ``wormhole.fish``), so tab completion works after installation (#536).
+
+
+## Release 0.25.0 (25-Nov-2026)
 * Report malformed ``--transit-helper`` values as command-line errors before starting a transfer (#429).
 * Export the status API's union types (``ConnectionStatus``, ``PeerSharedKey``, ``CodeStatus``, ``PeerConnection``) and their member classes from ``wormhole`` (#608, #641)
 * Fix a crash in ``wormhole send --text`` when the peer sends a ``transit`` message (#742)
