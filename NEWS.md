@@ -3,6 +3,7 @@ User-visible changes in "magic-wormhole":
 ## Upcoming Release
 
 * (add release-notes here when making PRs)
+* Accept ``WORMHOLE_MAILBOX_URL`` as well as ``WORMHOLE_RELAY_URL`` to configure the Mailbox server, matching the Rust CLI. If both are set, ``WORMHOLE_MAILBOX_URL`` is used (#567).
 * Install the shell completion files under the names each shell loads automatically (``wormhole.bash``, ``_wormhole``, ``wormhole.fish``), so tab completion works after installation (#536).
 * Report malformed ``--transit-helper`` values as command-line errors before starting a transfer (#429).
 * Export the status API's union types (``ConnectionStatus``, ``PeerSharedKey``, ``CodeStatus``, ``PeerConnection``) and their member classes from ``wormhole`` (#608, #641)

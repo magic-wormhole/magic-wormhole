@@ -105,7 +105,8 @@ def _validate_transit_helper(ctx, param, value):
 @click.option(
     "--relay-url",
     default=public_relay.RENDEZVOUS_RELAY,
-    envvar='WORMHOLE_RELAY_URL',
+    # the first one that is set wins
+    envvar=['WORMHOLE_MAILBOX_URL', 'WORMHOLE_RELAY_URL'],
     show_envvar=True,
     metavar="URL",
     help="rendezvous relay to use",
