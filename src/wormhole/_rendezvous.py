@@ -1,10 +1,12 @@
 import os
+import sys
+from functools import cache
 from urllib.parse import urlparse
 from attr import attrs, attrib
 from attr.validators import instance_of, optional
 from zope.interface import implementer
 from twisted.python import log
-from twisted.internet import defer, endpoints, task
+from twisted.internet import defer, endpoints, ssl, task
 from twisted.application import internet
 from autobahn.twisted import websocket
 from . import _interfaces, errors
@@ -57,6 +59,41 @@ class WSFactory(websocket.WebSocketClientFactory):
         proto._RC = self._RC
         # proto.wormhole_open = False
         return proto
+
+
+def _windows_trust_root():
+    """
+    Return the CA trust root for TLS connections to the relay, or None to
+    keep Twisted's default (platformTrust).
+
+    On Windows, platformTrust() finds no CA certificates, so every TLS
+    connection fails with "certificate verify failed". There we manually get
+    the certificates from the Windows system certificate store instead,
+    unless SSL_CERT_FILE or SSL_CERT_DIR points OpenSSL somewhere else.
+    This can go once Twisted's platformTrust() handles Windows:
+    https://github.com/twisted/twisted/issues/6371 and
+    https://github.com/twisted/twisted/issues/9209
+    """
+
+    if sys.platform != "win32":
+        return None
+    if os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR"):
+        return None
+
+    return _get_windows_cert_store()
+
+@cache
+def _get_windows_cert_store():
+    import ssl as pyssl
+
+    from cryptography.x509.oid import ExtendedKeyUsageOID
+
+    SERVER_AUTH_KEY = ExtendedKeyUsageOID.SERVER_AUTH.dotted_string
+
+    return ssl.trustRootFromCertificates(
+        ssl.Certificate.loadPEM(pyssl.DER_cert_to_PEM_cert(der_bytes))
+        for der_bytes, encoding, trust in pyssl.enum_certificates("ROOT")
+        if encoding == "x509_asn" and (trust is True or SERVER_AUTH_KEY in trust))
 
 
 @attrs
@@ -119,6 +156,18 @@ class RendezvousConnector:
         p = urlparse(url)
         tls = (p.scheme == "wss")
         port = p.port or (443 if tls else 80)
+        trust_root = _windows_trust_root() if tls else None
+        if trust_root is not None:
+            tls_options = ssl.optionsForClientTLS(
+                p.hostname,
+                trustRoot=trust_root,
+            )
+            if self._tor:
+                return self._tor.stream_via(p.hostname, port, tls=tls_options)
+            return endpoints.wrapClientTLS(
+                tls_options,
+                endpoints.HostnameEndpoint(self._reactor, p.hostname, port),
+            )
         if self._tor:
             return self._tor.stream_via(p.hostname, port, tls=tls)
         if tls:
