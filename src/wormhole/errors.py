@@ -50,7 +50,7 @@ class WrongPasswordError(WormholeError):
     """
     Key confirmation failed. Either you or your correspondent typed the code
     wrong, or a would-be man-in-the-middle attacker guessed incorrectly. Try
-    sending the file again.
+    again from the beginning, with a different code.
     """
     # or the data blob was corrupted, and that's why decrypt failed
     pass
