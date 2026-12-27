@@ -1,4 +1,5 @@
 sphinx
+furo
 recommonmark
 setuptools < 82.0.0
 # See e.g. https://github.com/blockdiag/blockdiag/pull/179 we need a
