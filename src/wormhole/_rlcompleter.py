@@ -1,9 +1,11 @@
 import traceback
+from queue import Empty, Queue
 from sys import stderr
 
 from attr import attrib, attrs
-from twisted.internet.defer import inlineCallbacks
-from twisted.internet.threads import blockingCallFromThread, deferToThread
+from twisted.internet.defer import inlineCallbacks, maybeDeferred
+from twisted.internet.threads import deferToThread
+from twisted.python.failure import Failure
 
 from .errors import AlreadyInputNameplateError, KeyFormatError
 
@@ -23,6 +25,10 @@ def debug(*args, **kwargs):  # pragma: no cover
         errf.flush()
 
 
+class InputInterrupted(Exception):
+    """The reactor stopped while the user was still typing a code."""
+
+
 @attrs
 class CodeInputter:
     _input_helper = attrib()
@@ -35,11 +41,28 @@ class CodeInputter:
         self._committed_nameplate = None  # or string
 
     def bcft(self, f, *a, **kw):
-        return blockingCallFromThread(self._reactor, f, *a, **kw)
+        # Like Twisted's blockingCallFromThread(), but give up once the
+        # reactor has stopped. It will never run our call then, and the
+        # process can't exit until this thread does.
+        results = Queue()
+        self._reactor.callFromThread(
+            lambda: maybeDeferred(f, *a, **kw).addBoth(results.put))
+        while True:
+            try:
+                result = results.get(timeout=0.1)
+                break
+            except Empty:
+                if not self._reactor.running:
+                    raise InputInterrupted() from None
+        if isinstance(result, Failure):
+            result.raiseException()
+        return result
 
     def completer(self, text, state):
         try:
             return self._wrapped_completer(text, state)
+        except InputInterrupted:
+            return None
         except Exception as e:
             # completer exceptions are normally silently discarded, which
             # makes debugging challenging
