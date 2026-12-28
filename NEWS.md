@@ -4,6 +4,7 @@ User-visible changes in "magic-wormhole":
 
 * (add release-notes here when making PRs)
 * Install the shell completion files under the names each shell loads automatically (``wormhole.bash``, ``_wormhole``, ``wormhole.fish``), so tab completion works after installation (#536).
+* Dilation: fix an ``AttributeError`` when a subchannel's protocol calls ``transport.pauseProducing()`` to apply backpressure on inbound data.
 
 
 ## Release 0.25.0 (25-Nov-2026)

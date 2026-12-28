@@ -613,6 +613,14 @@ class DilatedConnectionProtocol(Protocol):
         assert self._can_send_records
         self._record.send_record(record)
 
+    # called by Inbound, when subchannels want to pause or resume the flow
+    # of inbound records
+    def pauseProducing(self):
+        self.transport.pauseProducing()
+
+    def resumeProducing(self):
+        self.transport.resumeProducing()
+
     # IProtocol methods
 
     def connectionMade(self):
