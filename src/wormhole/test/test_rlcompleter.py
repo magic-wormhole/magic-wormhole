@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from itertools import count
 
 from twisted.internet import reactor
@@ -374,3 +376,42 @@ def test_warn_readline(stderr):
     assert stderr.mock_calls == \
                      [mock.call.write(expected),
                       mock.call.write("\n")]
+
+
+# Run input_with_completion() until the reactor stops, as it does when the
+# user hits Control-C, and only then let the user finish typing.
+INTERRUPTED_INPUT = """
+import sys, time
+from unittest import mock
+from twisted.internet import reactor
+from twisted.internet.task import react
+from wormhole import _rlcompleter
+
+def interrupted_input(prompt):
+    reactor.callFromThread(reactor.stop)
+    while reactor.running:
+        time.sleep(0.01)
+    if "tab" in sys.argv:
+        completer = _rlcompleter.readline.set_completer.mock_calls[0].args[0]
+        print("completions:", completer("4-", 0))
+    return "4-purple"
+
+helper = mock.Mock()
+_rlcompleter.input = interrupted_input
+_rlcompleter.readline = mock.Mock(get_completion_type=lambda: 0)
+try:
+    react(lambda r: _rlcompleter.input_with_completion("code: ", helper, r))
+finally:
+    print("helper calls:", helper.mock_calls)
+"""
+
+
+@pytest.mark.parametrize("tab", [False, True])
+def test_interrupted(tab):
+    # the process must exit, without claiming the nameplate
+    args = [sys.executable, "-c", INTERRUPTED_INPUT] + ["tab"] * tab
+    p = subprocess.run(args, capture_output=True, text=True, timeout=30)
+    assert "please press Return to quit" in p.stderr
+    assert "Traceback" not in p.stderr
+    expected = ["completions: None"] * tab + ["helper calls: []"]
+    assert p.stdout.splitlines() == expected
