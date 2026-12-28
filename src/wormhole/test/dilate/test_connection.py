@@ -5,10 +5,11 @@ from twisted.internet.interfaces import ITransport
 import pytest_twisted
 
 from ...eventual import EventualQueue
-from ..._interfaces import IDilationConnector
+from ..._interfaces import IDilationConnector, IDilationManager
 from ..._dilation.roles import LEADER, FOLLOWER
 from ..._dilation.connection import (DilatedConnectionProtocol, encode_record,
                                      KCM, Open, Ack)
+from ..._dilation.inbound import Inbound
 from .common import clear_mock_calls
 
 
@@ -53,6 +54,41 @@ async def test_bad_prologue():
     eq.flush_sync()
     conn = await d
     assert conn is c
+
+def test_pause_resume():
+    # Inbound pauses and resumes the connection on behalf of subchannels
+    # that can't keep up, which must throttle the underlying transport
+    c, n, connector, t, eq = make_con(LEADER)
+    c.makeConnection(t)
+    clear_mock_calls(t)
+
+    m = mock.Mock()
+    alsoProvides(m, IDilationManager)
+    inbound = Inbound(m, object())
+    inbound.use_connection(c)
+    assert t.mock_calls == []
+
+    sc = object()
+    inbound.subchannel_pauseProducing(sc)
+    assert t.mock_calls == [mock.call.pauseProducing()]
+    clear_mock_calls(t)
+
+    inbound.subchannel_resumeProducing(sc)
+    assert t.mock_calls == [mock.call.resumeProducing()]
+    clear_mock_calls(t)
+
+    # a replacement connection starts out paused if a subchannel is
+    # still paused
+    inbound.subchannel_pauseProducing(sc)
+    inbound.stop_using_connection()
+    clear_mock_calls(t)
+    c2, n2, connector2, t2, eq2 = make_con(LEADER)
+    c2.makeConnection(t2)
+    clear_mock_calls(t2)
+    inbound.use_connection(c2)
+    assert t.mock_calls == []
+    assert t2.mock_calls == [mock.call.pauseProducing()]
+
 
 def _test_no_relay(role):
     c, n, connector, t, eq = make_con(role)
