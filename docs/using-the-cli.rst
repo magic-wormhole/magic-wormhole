@@ -20,7 +20,8 @@ Environment Variables
 
 Most options have what we consider good defaults, and several can be controlled with environment variables.
 
-- ``WORMHOLE_RELAY_URL``: same as ``--relay-url`` to configure the Mailbox
+- ``WORMHOLE_MAILBOX_URL``: same as ``--relay-url`` to configure the Mailbox
+- ``WORMHOLE_RELAY_URL``: older name for ``WORMHOLE_MAILBOX_URL``, only used if that one is not set
 - ``WORMHOLE_TRANSIT_HELPER``: same as ``--transit-helper`` to configure the Transit relay
 - ``WORMHOLE_ACCEPT_FILE``: same as ``--accept-file`` to avoid "y / n " prompts
 - ``WORMHOLE_QR``: same as ``--qr`` or ``--no-qr``, e.g. ``export WORMHOLE_QR=0`` turns off the QR code.

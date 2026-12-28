@@ -86,6 +86,26 @@ def test_send_relay_env_var():
         cfg = config("--relay-url", relay_url_2, "send")
     assert cfg.relay_url == relay_url_2
 
+def test_send_mailbox_env_var():
+    mailbox_url = str(mock.sentinel.mailbox_url)
+    with mock.patch.dict(os.environ, WORMHOLE_MAILBOX_URL=mailbox_url):
+        cfg = config("send")
+    assert cfg.relay_url == mailbox_url
+
+    # WORMHOLE_MAILBOX_URL wins when both variables are set
+    relay_url = str(mock.sentinel.relay_url)
+    with mock.patch.dict(
+            os.environ,
+            WORMHOLE_MAILBOX_URL=mailbox_url,
+            WORMHOLE_RELAY_URL=relay_url):
+        cfg = config("send")
+    assert cfg.relay_url == mailbox_url
+
+    # Make sure cmd line option overrides environment variable
+    with mock.patch.dict(os.environ, WORMHOLE_MAILBOX_URL=mailbox_url):
+        cfg = config("--relay-url", relay_url, "send")
+    assert cfg.relay_url == relay_url
+
 def test_send_transit_env_var():
     transit_url = "tcp:relay.example:4001"
     with mock.patch.dict(os.environ, WORMHOLE_TRANSIT_HELPER=transit_url):
@@ -177,6 +197,26 @@ def test_receive_relay_env_var():
     with mock.patch.dict(os.environ, WORMHOLE_RELAY_URL=relay_url):
         cfg = config("--relay-url", relay_url_2, "receive")
     assert cfg.relay_url == relay_url_2
+
+def test_receive_mailbox_env_var():
+    mailbox_url = str(mock.sentinel.mailbox_url)
+    with mock.patch.dict(os.environ, WORMHOLE_MAILBOX_URL=mailbox_url):
+        cfg = config("receive")
+    assert cfg.relay_url == mailbox_url
+
+    # WORMHOLE_MAILBOX_URL wins when both variables are set
+    relay_url = str(mock.sentinel.relay_url)
+    with mock.patch.dict(
+            os.environ,
+            WORMHOLE_MAILBOX_URL=mailbox_url,
+            WORMHOLE_RELAY_URL=relay_url):
+        cfg = config("receive")
+    assert cfg.relay_url == mailbox_url
+
+    # Make sure cmd line option overrides environment variable
+    with mock.patch.dict(os.environ, WORMHOLE_MAILBOX_URL=mailbox_url):
+        cfg = config("--relay-url", relay_url, "receive")
+    assert cfg.relay_url == relay_url
 
 def test_receive_transit_env_var():
     transit_url = "tcp:relay.example:4001"
