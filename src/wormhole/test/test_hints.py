@@ -117,6 +117,30 @@ def test_parse_hint():
                      RelayV1Hint([DirectTCPV1Hint("foo", 12, 0.0),
                                   DirectTCPV1Hint("bar", 13, 0.0)])
 
+def test_parse_hint_rejects_malformed_relay_v1():
+    # relay-v1 arrives from the other side of the wormhole, so the envelope is
+    # untrusted. A malformed one must be dropped like any other unparseable
+    # hint, instead of raising out of the caller.
+    p = parse_hint
+    assert p({"type": "relay-v1"}) is None  # missing hints
+    assert p({"type": "relay-v1", "hints": None}) is None
+    assert p({"type": "relay-v1", "hints": {}}) is None
+    assert p({"type": "relay-v1", "hints": "not-a-list"}) is None
+    assert p({"type": "relay-v1", "hints": ["not-a-hint"]}) is None
+    assert p({"type": "relay-v1", "hints": [{"type": "relay-v1"}]}) is None
+    # a relay whose entries are all unusable is dropped, as transit.py does
+    assert p({"type": "relay-v1", "hints": [None]}) is None
+    assert p(None) is None
+    assert p("relay-v1") is None
+    # the valid entries of a partly malformed relay are still kept
+    assert p({"type": "relay-v1",
+              "hints": [None,
+                        {"type": "direct-tcp-v1",
+                         "hostname": "foo",
+                         "port": 12}]}) == \
+        RelayV1Hint([DirectTCPV1Hint("foo", 12, 0.0)])
+
+
 def test_parse_hint_argv():
     def p(hint):
         stderr = io.StringIO()
