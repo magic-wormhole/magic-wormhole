@@ -333,13 +333,12 @@ There are two servers involved, one of which you may never use.
 - the "Mailbox Server";
 - and a "Transit Relay"
 
-The wormhole library requires a “Mailbox Server” (also known as the
-“Rendezvous Server”): a simple WebSocket-based relay that delivers
+The wormhole library requires a “Mailbox Server”: a simple WebSocket-based server that delivers
 messages from one client to another. This allows the wormhole codes to
 omit IP addresses and port numbers. The URL of a public server is baked
 into the library for use as a default, and will be freely available
 until volume or abuse makes it infeasible to support. Applications which
-desire more reliability can easily run their own relay and configure
+desire more reliability can easily run their own mailbox server and configure
 their clients to use it instead. Code for the Mailbox Server is in a
 separate package named ``magic-wormhole-mailbox-server`` and has
 documentation

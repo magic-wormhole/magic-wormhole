@@ -22,7 +22,7 @@ Protocols Overview
 
 There are several main pieces of the protocol:
 
-* the core "mailbox protocol", spoken via the `mailbox server <https://github.com/magic-wormhole/magic-wormhole-mailbox-server>`_ (formerly called "rendezvous server" in some places) and client implementations
+* the core "mailbox protocol", spoken via the `mailbox server <https://github.com/magic-wormhole/magic-wormhole-mailbox-server>`_ and client implementations
 * the "transit relay" protocol, spoken by the `transit relay server <https://github.com/magic-wormhole/magic-wormhole-transit-relay>`_
 * the Dilation protocol (which depends on the core mailbox protocol), spoken by client implementations
 
