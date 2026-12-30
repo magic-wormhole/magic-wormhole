@@ -60,7 +60,7 @@ setup(name="magic-wormhole",
           "click",
           "humanize",
           "txtorcon >= 18.0.2", # 18.0.2 fixes py3.4 support
-          "zipstream-ng >= 1.7.1, <2.0.0",
+          "zipstream-ng >= 1.9.3, <2.0.0", # 1.9.3 fixes the length for non-ASCII names on newer Pythons
           "iterable-io >= 1.0.0, <2.0.0",
           "qrcode >= 8.0",
       ],
