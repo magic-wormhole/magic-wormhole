@@ -4,6 +4,7 @@ User-visible changes in "magic-wormhole":
 
 * (add release-notes here when making PRs)
 * Install the shell completion files under the names each shell loads automatically (``wormhole.bash``, ``_wormhole``, ``wormhole.fish``), so tab completion works after installation (#536).
+* ``wormhole ssh invite`` puts the new key on its own line when ``authorized_keys`` does not end with a newline, instead of joining it to the last existing key.
 
 
 ## Release 0.25.0 (25-Nov-2026)

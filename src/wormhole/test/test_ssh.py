@@ -3,8 +3,11 @@ import os
 
 from unittest import mock
 
+from twisted.internet import defer
+
 from ..cli import cmd_ssh
 import pytest
+from pytest_twisted import ensureDeferred
 
 OTHERS = ["config", "config~", "known_hosts", "known_hosts~"]
 
@@ -59,6 +62,34 @@ def test_find_multiple():
     assert kind == "ssh-rsa"
     assert keyid == "email@host"
     assert pubkey == pubkey_data
+
+@pytest.mark.parametrize(
+    "existing, expected_prefix",
+    [
+        # the last line is complete: append right after it
+        ("ssh-rsa AAAAold old@host\n", "ssh-rsa AAAAold old@host\n"),
+        # the last line has no newline: it must be finished first
+        ("ssh-rsa AAAAold old@host", "ssh-rsa AAAAold old@host\n"),
+        ("", ""),
+        (None, ""),  # no authorized_keys yet
+    ],
+)
+@ensureDeferred
+async def test_invite_appends_key_on_its_own_line(
+        tmp_path, existing, expected_prefix):
+    auth_keys = tmp_path / "authorized_keys"
+    if existing is not None:
+        auth_keys.write_text(existing)
+    pubkey = "ssh-ed25519 AAAAnew new@host"
+
+    with mock.patch(
+            "wormhole.cli.cmd_ssh.expanduser", return_value=str(tmp_path)):
+        with mock.patch(
+                "wormhole.cli.cmd_ssh.xfer_util.receive",
+                return_value=defer.succeed(pubkey + "\n")):
+            await cmd_ssh.invite(mock.Mock(ssh_user=None))
+
+    assert auth_keys.read_text() == expected_prefix + pubkey + "\n"
 
 def test_comment_with_spaces():
     files = OTHERS + ["id_ed25519.pub", "id_ed25519"]
