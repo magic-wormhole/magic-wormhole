@@ -61,6 +61,18 @@ def find_public_key(hint=None):
     return kind, keyid, pubkey
 
 
+def _lacks_final_newline(path):
+    """
+    Returns True if the file at ``path`` has content but its last line
+    is not terminated by a newline.
+    """
+    with open(path, 'rb') as f:
+        if f.seek(0, os.SEEK_END) == 0:
+            return False
+        f.seek(-1, os.SEEK_END)
+        return f.read(1) != b'\n'
+
+
 @inlineCallbacks
 def accept(cfg, reactor=reactor):
     yield xfer_util.send(
@@ -126,6 +138,10 @@ def invite(cfg, reactor=reactor):
 
     auth_key_path_fd = os.open(auth_key_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     with os.fdopen(auth_key_path_fd, 'a') as f:
+        if _lacks_final_newline(auth_key_path):
+            # finish the last line first, otherwise the new key becomes
+            # part of the existing entry and doesn't work
+            f.write('\n')
         f.write(f'{pubkey.strip()}\n')
 
     print(f"Appended key type='{kind}' id='{keyid}' to '{auth_key_path}'")
