@@ -46,6 +46,7 @@ class Sender:
         self._tor = None
         self._timing = args.timing
         self._fd_to_send = None
+        self._offered_size = None
         self._transit_sender = None
         self._old_status = WormholeStatus()
         self._VERIFY_TIMER = VERIFY_TIMER
@@ -139,6 +140,10 @@ class Sender:
         # TODO: run the blocking zip-the-directory IO in a thread, let the
         # wormhole exchange happen in parallel
         offer, self._fd_to_send = self._build_offer()
+        if "file" in offer:
+            self._offered_size = offer["file"]["filesize"]
+        elif "directory" in offer:
+            self._offered_size = offer["directory"]["zipsize"]
         args = self._args
 
         other_cmd = "wormhole receive"
@@ -465,6 +470,7 @@ class Sender:
         print(f"Sending ({record_pipe.describe()})..", file=stderr)
 
         hasher = hashlib.sha256()
+        sent = 0
         progress = tqdm(
             file=stderr,
             disable=self._args.hide_progress,
@@ -474,6 +480,8 @@ class Sender:
             total=filesize)
 
         def _count_and_hash(data):
+            nonlocal sent
+            sent += len(data)
             hasher.update(data)
             progress.update(len(data))
             return data
@@ -488,6 +496,14 @@ class Sender:
                         self._fd_to_send,
                         record_pipe,
                         transform=_count_and_hash)
+
+        if sent < self._offered_size:
+            # The receiver keeps waiting until it has everything we offered,
+            # so the ack would never arrive.
+            record_pipe.close()
+            raise TransferError(
+                f"Transfer failed: sent {sent} bytes, but offered {self._offered_size}. "
+                "Did the file or directory change after 'wormhole send' started?")
 
         expected_hash = hasher.digest()
         expected_hex = bytes_to_hexstr(expected_hash)

@@ -4,6 +4,7 @@ User-visible changes in "magic-wormhole":
 
 * (add release-notes here when making PRs)
 * Install the shell completion files under the names each shell loads automatically (``wormhole.bash``, ``_wormhole``, ``wormhole.fish``), so tab completion works after installation (#536).
+* Sending a directory no longer hangs at 100% when a filename has accented letters on Python 3.13.14+, 3.14.6+ or 3.15+ (requires ``zipstream-ng`` 1.9.3), and ``wormhole send`` now stops with an error if it had less data to send than it offered, instead of waiting forever for a confirmation (#722).
 
 
 ## Release 0.25.0 (25-Nov-2026)

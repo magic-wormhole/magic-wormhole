@@ -14,8 +14,8 @@ from click import UsageError
 from click.testing import CliRunner
 from humanize import naturalsize
 from twisted.internet import endpoints, reactor
-from twisted.internet.defer import gatherResults, CancelledError, ensureDeferred
-from twisted.internet.error import ConnectionRefusedError
+from twisted.internet.defer import DeferredList, gatherResults, CancelledError, ensureDeferred
+from twisted.internet.error import ConnectionClosed, ConnectionRefusedError
 from twisted.internet.utils import getProcessOutputAndValue
 from twisted.python import log, procutils
 from zope.interface import implementer
@@ -1355,6 +1355,95 @@ async def test_override(request, reactor):
         "SELECT DISTINCT `app_id` FROM `nameplates`").fetchall()
     assert len(used) == 1, f"Incorrect nameplates: {used}"
     assert used[0]["app_id"] == "appid2"
+
+
+async def _do_short_send(mailbox, tmpdir_factory, what, after_offer):
+    """
+    Send `what`, calling after_offer() once the size has been offered.
+
+    Returns the results of the sender and of the receiver, neither of
+    which may be left waiting for the other.
+    """
+    send_cfg = create_named_config("send", mailbox.url)
+    send_cfg.cwd = str(what.dirpath())
+    send_cfg.what = what.basename
+    recv_cfg = create_named_config("receive", mailbox.url)
+    recv_cfg.cwd = str(tmpdir_factory.mktemp("receive"))
+    recv_cfg.accept_file = True
+    send_cfg.code = recv_cfg.code = "1-abc"
+
+    sender = cmd_send.Sender(send_cfg, reactor)
+    build_offer = sender._build_offer
+
+    def build_then_change():
+        offer = build_offer()
+        after_offer()
+        return offer
+
+    with mock.patch.object(sender, "_build_offer", build_then_change):
+        results = await DeferredList(
+            [
+                sender.go().addTimeout(10, reactor),
+                cmd_receive.receive(recv_cfg).addTimeout(10, reactor),
+            ],
+            consumeErrors=True,
+        )
+    assert os.listdir(recv_cfg.cwd) in ([], [what.basename + ".tmp"])
+    return [result for _, result in results]
+
+
+@pytest.mark.parametrize("remaining", [b"", b"only part of it"])
+@pytest_twisted.ensureDeferred
+async def test_file_shrinks_after_offer(mailbox, tmpdir_factory, remaining):
+    what = tmpdir_factory.mktemp("send").join("testfile")
+    what.write_binary(b"x" * 100_000)
+
+    send_f, receive_f = await _do_short_send(
+        mailbox,
+        tmpdir_factory,
+        what,
+        lambda: what.write_binary(remaining),
+    )
+    send_f.trap(TransferError)
+    assert f"sent {len(remaining)} bytes, but offered 100000" in str(send_f.value)
+    receive_f.trap(ConnectionClosed)
+
+
+@pytest_twisted.ensureDeferred
+async def test_directory_shorter_than_offered(mailbox, tmpdir_factory):
+    """
+    zipstream-ng < 1.9.3 could predict a longer zipfile than it wrote (#722)
+    """
+    what = tmpdir_factory.mktemp("send").mkdir("testdir")
+    what.join("file").write("hello")
+    real_len = cmd_send.ZipStream.__len__
+
+    with mock.patch.object(cmd_send.ZipStream, "__len__", lambda zs: real_len(zs) + 2):
+        send_f, receive_f = await _do_short_send(
+            mailbox,
+            tmpdir_factory,
+            what,
+            lambda: None,
+        )
+    send_f.trap(TransferError)
+    assert "but offered" in str(send_f.value)
+    receive_f.trap(ConnectionClosed)
+
+
+@pytest.mark.parametrize("name", ["plain", "testfil\u00eb", "\u65e5\u672c"])
+def test_directory_offer_size(tmpdir_factory, name):
+    """
+    The offered size must be exact whatever the filenames are (#722)
+    """
+    send_dir = tmpdir_factory.mktemp("send")
+    what = send_dir.mkdir(name)
+    what.join(name + ".txt").write("hello")
+    send_args = create_config()
+    send_args.what = name
+    send_args.cwd = str(send_dir)
+
+    offer, zs = build_offer(send_args)
+    assert offer["directory"]["zipsize"] == sum(len(chunk) for chunk in zs)
 
 
 def _welcome_test(welcome_message, my_version="2.0"):
