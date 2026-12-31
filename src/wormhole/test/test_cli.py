@@ -953,6 +953,45 @@ async def test_fail_directory_toobig(wormhole_executable, scripts_env, mailbox, 
     await _do_test_fail(wormhole_executable, scripts_env, mailbox.url, tmpdir_factory, "directory", "toobig")
 
 
+@pytest.mark.parametrize("failmode", ["prompt-eof", "missing-output-dir"])
+@pytest_twisted.ensureDeferred
+async def test_fail_receiver_tells_sender(mailbox, tmpdir_factory, failmode):
+    """
+    If the receiver hits a local error while handling the offer, the
+    sender is told about it instead of waiting forever for an answer.
+    """
+    send_cfg = create_named_config("send", mailbox.url)
+    recv_cfg = create_named_config("receive", mailbox.url)
+    send_cfg.code = recv_cfg.code = "1-abc"
+
+    send_dir = tmpdir_factory.mktemp("send")
+    send_dir.join("testfile").write("test message\n")
+    send_cfg.cwd = str(send_dir)
+    send_cfg.what = "testfile"
+
+    receive_dir = tmpdir_factory.mktemp("receive")
+    recv_cfg.cwd = str(receive_dir)
+    if failmode == "prompt-eof":
+        expected_error = EOFError
+    else:
+        expected_error = FileNotFoundError
+        recv_cfg.accept_file = True
+        recv_cfg.output_file = os.path.join("missing", "testfile")
+
+    with mock.patch.object(builtins, "input", side_effect=EOFError):
+        send_d = cmd_send.send(send_cfg).addTimeout(10, reactor)
+        receive_d = cmd_receive.receive(recv_cfg)
+
+        # the receiver still reports the original error locally
+        with pytest.raises(expected_error):
+            await receive_d
+        # .. but the sender only learns that it failed
+        with pytest.raises(TransferError) as e:
+            await send_d
+    assert str(e.value) == "remote error, transfer abandoned: receive failed"
+    assert receive_dir.listdir() == []
+
+
 @pytest_twisted.ensureDeferred
 async def test_text_ponies(mailbox):
     send_cfg = config("send")

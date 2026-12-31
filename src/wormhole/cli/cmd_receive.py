@@ -214,6 +214,12 @@ class Receiver:
                 except RespondError as r:
                     self._send_data({"error": r.response}, w)
                     raise TransferError(r.response)
+                except Exception:
+                    # Tell the sender, who would otherwise wait forever for
+                    # our answer. Keep the details to ourselves, they might
+                    # include local paths.
+                    self._send_data({"error": "receive failed"}, w)
+                    raise
                 return None
             if not recognized:
                 log.msg(f"unrecognized message {them_d!r}")

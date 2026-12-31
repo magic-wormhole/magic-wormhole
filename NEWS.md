@@ -4,6 +4,7 @@ User-visible changes in "magic-wormhole":
 
 * (add release-notes here when making PRs)
 * Install the shell completion files under the names each shell loads automatically (``wormhole.bash``, ``_wormhole``, ``wormhole.fish``), so tab completion works after installation (#536).
+* When ``wormhole receive`` hits a local error while handling an offer (for example, the target directory is not writable), the sender now stops with an error instead of waiting forever.
 
 
 ## Release 0.25.0 (25-Nov-2026)
