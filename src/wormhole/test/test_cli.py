@@ -1430,7 +1430,7 @@ async def test_directory_shorter_than_offered(mailbox, tmpdir_factory):
     receive_f.trap(ConnectionClosed)
 
 
-@pytest.mark.parametrize("name", ["plain", "caf\u00e9", "\u65e5\u672c"])
+@pytest.mark.parametrize("name", ["plain", "testfil\u00eb", "\u65e5\u672c"])
 def test_directory_offer_size(tmpdir_factory, name):
     """
     The offered size must be exact whatever the filenames are (#722)
